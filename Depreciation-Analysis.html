@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Depreciation Analysis</title>
+<meta name="claude:search" content="An interactive depreciation calculator for accounting students. Choose asset cost, salvage value, useful life and depreciation method from dropdowns, and the page shows yearly depreciation expense, accumulated depreciation and book value in a schedule and bar chart. Compares straight-line, double-declining-balance and sum-of-the-years'-digits methods.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a newspaper graphics desk explaining an accounting rule, calm and exact
+   IDEA: a fixed-asset ledger card that redraws itself as the inputs change
+   PICTURE: a large book-value bar chart beside the headline result
+   COLOUR and TYPE: plain white, black text, gray rules, navy for expense and gray for book value; Libre Franklin
+   LAYOUT: title, controls row, result + chart, schedule table, formulas */
+:root{color-scheme:light;--bg:#ffffff;--card:#ffffff;--ink:#1a1a1a;--mute:#5f6368;--rule:#dcdcdc;--teal:#9aa5b1;--claret:#1f4e79}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{font-weight:800;line-height:1.05;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(30px,4.5vw,48px)}h2{font-size:24px}
+.lede{max-width:68ch;color:var(--mute);margin:0}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:22px}
+.ctl label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+select{width:100%;min-height:44px;font:16px "Libre Franklin",sans-serif;padding:8px 10px;border:2px solid var(--rule);border-radius:6px;background:var(--card);color:var(--ink)}
+select:focus-visible,button:focus-visible{outline:3px solid var(--claret);outline-offset:2px}
+.reset{margin-top:14px;min-height:44px;padding:0 18px;font:600 15px "Libre Franklin",sans-serif;border:2px solid var(--ink);background:transparent;color:var(--ink);border-radius:6px;cursor:pointer}
+@media(max-width:800px){.ctl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header class="band">
+  <h1>Interactive Depreciation Analysis</h1>
+  <p class="lede">Choose an asset's cost, salvage value, useful life and depreciation method. The yearly expense, accumulated depreciation and book value update at once, so you can see how each method spreads the same cost over time.</p>
+  <div class="ctl">
+    <div><label for="cost">Asset cost</label>
+      <select id="cost"><option value="25000">$25,000</option><option value="50000">$50,000</option><option value="100000" selected>$100,000</option><option value="250000">$250,000</option><option value="500000">$500,000</option></select></div>
+    <div><label for="salv">Salvage value (% of cost)</label>
+      <select id="salv"><option value="0">0%</option><option value="0.05">5%</option><option value="0.1" selected>10%</option><option value="0.15">15%</option><option value="0.2">20%</option></select></div>
+    <div><label for="life">Useful life</label>
+      <select id="life"><option value="3">3 years</option><option value="5" selected>5 years</option><option value="7">7 years</option><option value="10">10 years</option></select></div>
+    <div><label for="meth">Depreciation method</label>
+      <select id="meth"><option value="sl" selected>Straight-line</option><option value="ddb">Double-declining balance</option><option value="syd">Sum-of-the-years' digits</option></select></div>
+  </div>
+  <button class="reset" id="reset" type="button">Reset to example</button>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px;align-items:stretch}
+.kpis{display:grid;gap:12px;align-content:start}
+.k{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:14px 16px}
+.k span{display:block;font-size:14px;color:var(--mute)}
+.k b{font-size:clamp(24px,3.2vw,34px);font-weight:800}
+.k.big b{font-size:clamp(32px,4.6vw,48px);color:var(--claret)}
+.chart{background:var(--card);padding:16px;border:1px solid var(--rule);border-radius:6px}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.key{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-top:8px}
+.key i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+@media(max-width:800px){.main{grid-template-columns:1fr}}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="main">
+    <div class="kpis">
+      <div class="k big"><span>Year 1 depreciation expense</span><b class="num" id="y1">$0</b></div>
+      <div class="k"><span>Depreciable base (cost − salvage)</span><b class="num" id="base">$0</b></div>
+      <div class="k"><span>Salvage value</span><b class="num" id="sv">$0</b></div>
+      <div class="k"><span>Expense in final year</span><b class="num" id="yl">$0</b></div>
+    </div>
+    <div class="chart">
+      <h2 id="ctitle">Book value at year end</h2>
+      <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Bar chart of yearly depreciation expense and year-end book value"></svg></div>
+      <div class="key"><span><i style="background:var(--claret)"></i>Depreciation expense</span><span><i style="background:var(--teal)"></i>Book value at year end</span></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{padding:10px 12px;border-bottom:1px solid var(--rule);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{font-size:14px;color:var(--mute);font-weight:600}
+tfoot td{font-weight:800;border-top:2px solid var(--ink)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 6px}}
+</style>
+<section class="band" style="padding-top:0">
+  <h2>Depreciation schedule</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Year</th><th>Beginning book value</th><th>Depreciation expense</th><th>Accumulated depreciation</th><th>Ending book value</th></tr></thead>
+    <tbody id="rows"></tbody>
+    <tfoot><tr><td>Total</td><td></td><td class="num" id="tot"></td><td></td><td></td></tr></tfoot>
+  </table></div>
+</section>
+
+<style>
+.f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.f div{background:var(--card);padding:16px;border:1px solid var(--rule);border-radius:6px}
+.f h3{margin:0 0 6px;font-size:17px}.f p{margin:0;font-size:15px}
+@media(max-width:800px){.f{grid-template-columns:1fr}}
+</style>
+<section class="band" style="padding-top:0">
+  <h2>Formulas used</h2>
+  <div class="f">
+    <div><h3>Straight-line</h3><p>(Cost − Salvage value) ÷ Useful life. The same expense every year.</p></div>
+    <div><h3>Double-declining balance</h3><p>Beginning book value × (2 ÷ Useful life). Book value never drops below salvage value; the final year takes whatever remains above salvage.</p></div>
+    <div><h3>Sum-of-the-years' digits</h3><p>(Cost − Salvage value) × (Remaining life ÷ Sum of the years). For 5 years the sum is 1+2+3+4+5 = 15.</p></div>
+  </div>
+  <p class="lede" style="margin-top:14px;font-size:14px">Dropdown values are example figures for classroom use.</p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=n=>'$'+Math.round(n).toLocaleString('en-US');
+const names={sl:'straight-line',ddb:'double-declining balance',syd:"sum-of-the-years' digits"};
+const defs={cost:'100000',salv:'0.1',life:'5',meth:'sl'};
+let rows=[];
+function schedule(){
+  const cost=+$('cost').value,sv=cost*+$('salv').value,n=+$('life').value,m=$('meth').value;
+  const base=cost-sv,sum=n*(n+1)/2,out=[];let bv=cost,acc=0;
+  for(let y=1;y<=n;y++){
+    let d;
+    if(m==='sl')d=base/n;
+    else if(m==='syd')d=base*(n-y+1)/sum;
+    else{d=bv*2/n;if(y===n||bv-d<sv)d=bv-sv;}
+    d=Math.max(0,d);acc+=d;
+    out.push({y,beg:bv,d,acc,end:bv-d});bv-=d;
+  }
+  return{cost,sv,base,m,out};
+}
+function draw(){
+  const s=$('svg'),W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  const cost=+$('cost').value,narrow=W<520;
+  const L=narrow?8:62,R=8,T=12,B=30,cw=W-L-R,ch=H-T-B,n=rows.length,g=cw/n,bw=Math.min(28,g*.36);
+  const yv=v=>T+ch-(v/cost)*ch;
+  let h='';
+  if(!narrow)for(let i=0;i<=4;i++){const v=cost*i/4,y=yv(v);h+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--rule)"/><text x="${L-8}" y="${y+4}" text-anchor="end" font-size="12" fill="var(--mute)">${'$'+(v>=1000?Math.round(v/1000)+'k':v)}</text>`}
+  rows.forEach((r,i)=>{const cx=L+g*i+g/2;
+    h+=`<rect x="${cx-bw-1}" y="${yv(r.d)}" width="${bw}" height="${T+ch-yv(r.d)}" fill="var(--claret)"><title>Year ${r.y} expense ${fmt(r.d)}</title></rect>`;
+    h+=`<rect x="${cx+1}" y="${yv(r.end)}" width="${bw}" height="${T+ch-yv(r.end)}" fill="var(--teal)"><title>Year ${r.y} book value ${fmt(r.end)}</title></rect>`;
+    h+=`<text x="${cx}" y="${H-10}" text-anchor="middle" font-size="12" fill="var(--mute)">${narrow?r.y:'Year '+r.y}</text>`;});
+  h+=`<line x1="${L}" x2="${W-R}" y1="${T+ch}" y2="${T+ch}" stroke="var(--ink)"/>`;
+  s.innerHTML=h;
+}
+function update(){
+  const r=schedule();rows=r.out;
+  $('y1').textContent=fmt(rows[0].d);$('base').textContent=fmt(r.base);$('sv').textContent=fmt(r.sv);$('yl').textContent=fmt(rows[rows.length-1].d);
+  $('ctitle').textContent='Expense and book value by year, '+names[r.m];
+  $('rows').innerHTML=rows.map(x=>`<tr><td>${x.y}</td><td class="num">${fmt(x.beg)}</td><td class="num">${fmt(x.d)}</td><td class="num">${fmt(x.acc)}</td><td class="num">${fmt(x.end)}</td></tr>`).join('');
+  $('tot').textContent=fmt(rows.reduce((a,x)=>a+x.d,0));
+  draw();
+}
+['cost','salv','life','meth'].forEach(id=>$(id).addEventListener('change',update));
+$('reset').addEventListener('click',()=>{for(const k in defs)$(k).value=defs[k];update();});
+const ro=new ResizeObserver(draw);ro.observe($('fig'));
+update();
+}
+</script>
+</body>
+</html>

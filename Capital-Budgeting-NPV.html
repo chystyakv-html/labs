@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Capital Budgeting (NPV)</title>
+<meta name="claude:search" content="An interactive capital budgeting calculator for finance students. Choose initial investment, annual cash inflow, project life and discount rate from dropdowns, and the page computes net present value, internal rate of return, profitability index and payback period, with an accept or reject decision and a cumulative discounted cash flow chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a finance desk weighing an investment, decisive and exact
+   IDEA: an investment committee memo whose verdict rewrites itself
+   PICTURE: a cumulative discounted cash flow line crossing zero at payback
+   COLOUR and TYPE: plain white, black text, gray rules, navy line, red only for negatives; Inter Tight + Inter
+   LAYOUT: title, controls and verdict; chart; schedule; formulas */
+:root{color-scheme:light;--bg:#ffffff;--card:#ffffff;--ink:#1a1a1a;--mute:#5f6368;--rule:#dcdcdc;--green:#1f4e79;--coral:#b3261e;--pos:#1f4e79}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(24px,4vw,56px) max(5vw,16px)}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(30px,4.5vw,48px)}h2{font-size:24px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--bg);color:var(--ink)}
+.top p{color:var(--mute);max-width:68ch;margin:0}
+.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:22px}
+.ctl label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+select{width:100%;min-height:44px;font:16px Inter,sans-serif;padding:8px 10px;border:1px solid #b5b5b5;border-radius:6px;background:#fff;color:var(--ink)}
+select:focus-visible,button:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.reset{margin-top:14px;min-height:44px;padding:0 18px;font:600 15px Inter,sans-serif;border:1px solid var(--ink);background:#fff;color:var(--ink);border-radius:6px;cursor:pointer}
+.res{display:grid;grid-template-columns:1.3fr repeat(3,minmax(0,1fr));gap:12px;margin-top:26px}
+.k{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:14px 16px}
+.k span{display:block;font-size:14px;color:var(--mute)}
+.k b{font-family:"Inter Tight",sans-serif;font-size:clamp(24px,3vw,32px)}
+.k.big b{font-size:clamp(34px,4.8vw,50px);color:var(--green)}
+.k.neg b{color:var(--coral)}
+.verdict{margin-top:18px;font-size:18px;font-weight:600;color:var(--ink)}
+@media(max-width:800px){.ctl{grid-template-columns:repeat(2,minmax(0,1fr))}.res{grid-template-columns:repeat(2,minmax(0,1fr))}.res .big{grid-column:1/-1}}
+</style>
+<header class="top"><div class="wrap">
+  <h1>Interactive Capital Budgeting: Net Present Value</h1>
+  <p>Choose an investment's cost, yearly cash inflow, project life and discount rate. NPV, IRR, profitability index and payback update at once, with an accept or reject decision.</p>
+  <div class="ctl">
+    <div><label for="inv">Initial investment</label>
+      <select id="inv"><option value="100000">$100,000</option><option value="250000" selected>$250,000</option><option value="500000">$500,000</option><option value="1000000">$1,000,000</option></select></div>
+    <div><label for="cf">Annual cash inflow</label>
+      <select id="cf"><option value="25000">$25,000</option><option value="50000">$50,000</option><option value="75000" selected>$75,000</option><option value="100000">$100,000</option><option value="150000">$150,000</option><option value="250000">$250,000</option></select></div>
+    <div><label for="yrs">Project life</label>
+      <select id="yrs"><option value="3">3 years</option><option value="5" selected>5 years</option><option value="7">7 years</option><option value="10">10 years</option></select></div>
+    <div><label for="rate">Discount rate (required return)</label>
+      <select id="rate"><option value="0.06">6%</option><option value="0.08" selected>8%</option><option value="0.1">10%</option><option value="0.12">12%</option><option value="0.15">15%</option></select></div>
+  </div>
+  <button class="reset" id="reset" type="button">Reset to example</button>
+  <div class="res">
+    <div class="k big" id="npvk"><span>Net present value</span><b class="num" id="npv">$0</b></div>
+    <div class="k"><span>Internal rate of return</span><b class="num" id="irr">0%</b></div>
+    <div class="k"><span>Profitability index</span><b class="num" id="pi">0.00</b></div>
+    <div class="k"><span>Discounted payback</span><b class="num" id="pb">–</b></div>
+  </div>
+  <p class="verdict" id="verdict"></p>
+</div></header>
+
+<style>
+.fig{position:relative;min-height:340px;background:var(--card);border:1px solid var(--rule);border-radius:6px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}
+</style>
+<section class="wrap">
+  <h2>Cumulative discounted cash flow</h2>
+  <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Line chart of cumulative discounted cash flow by year"></svg></div>
+  <p class="note">The line starts at minus the investment. Where it crosses zero, the project has paid back in today's dollars; its end point is the NPV.</p>
+</section>
+
+<style>
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{padding:10px 12px;border-bottom:1px solid var(--rule);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.neg{color:var(--coral)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 6px}}
+</style>
+<section class="wrap" style="padding-top:0">
+  <h2>Cash flow schedule</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Year</th><th>Cash flow</th><th>Discount factor</th><th>Present value</th><th>Cumulative PV</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</section>
+
+<style>
+.f{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.f div{background:var(--card);padding:16px;border:1px solid var(--rule);border-radius:6px}
+.f h3{margin:0 0 6px;font-size:17px}.f p{margin:0;font-size:15px}
+@media(max-width:900px){.f{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.f{grid-template-columns:1fr}}
+</style>
+<section class="wrap" style="padding-top:0">
+  <h2>Formulas used</h2>
+  <div class="f">
+    <div><h3>Net present value</h3><p>Σ Cash flow ÷ (1 + r)<sup>t</sup> − Initial investment. Accept if NPV &gt; 0.</p></div>
+    <div><h3>Internal rate of return</h3><p>The rate at which NPV equals zero. Accept if IRR &gt; required return.</p></div>
+    <div><h3>Profitability index</h3><p>PV of cash inflows ÷ Initial investment. Accept if PI &gt; 1.</p></div>
+    <div><h3>Discounted payback</h3><p>Years until cumulative discounted cash flow reaches zero.</p></div>
+  </div>
+  <p class="note" style="margin-top:14px">Dropdown values are example figures for classroom use. Cash inflows are assumed equal and received at year end.</p>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=n=>(n<0?'−$':'$')+Math.abs(Math.round(n)).toLocaleString('en-US');
+const defs={inv:'250000',cf:'75000',yrs:'5',rate:'0.08'};
+let pts=[];
+function npvAt(r,inv,cf,n){let v=-inv;for(let t=1;t<=n;t++)v+=cf/(1+r)**t;return v}
+function irr(inv,cf,n){
+  if(cf*n<=inv)return null;
+  let lo=0,hi=10;for(let i=0;i<200;i++){const m=(lo+hi)/2;npvAt(m,inv,cf,n)>0?lo=m:hi=m}return(lo+hi)/2;
+}
+function draw(){
+  const s=$('svg'),W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  const narrow=W<520,L=narrow?10:78,R=16,T=18,B=32,cw=W-L-R,ch=H-T-B;
+  const vals=pts.map(p=>p.cum),mn=Math.min(0,...vals),mx=Math.max(0,...vals),span=(mx-mn)||1;
+  const x=i=>L+cw*i/(pts.length-1),y=v=>T+ch-(v-mn)/span*ch;
+  let h='';
+  if(!narrow)for(let i=0;i<=4;i++){const v=mn+span*i/4;h+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${fmt(Math.round(v/1000)*1000).replace(/,000$/,'k')}</text>`}
+  h+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink)" stroke-width="1.5"/>`;
+  const d=pts.map((p,i)=>(i?'L':'M')+x(i)+','+y(p.cum)).join('');
+  h+=`<path d="${d}" fill="none" stroke="var(--pos)" stroke-width="3"/>`;
+  pts.forEach((p,i)=>{h+=`<circle cx="${x(i)}" cy="${y(p.cum)}" r="5" fill="${p.cum<0?'var(--coral)':'var(--pos)'}"><title>Year ${i}: ${fmt(p.cum)}</title></circle><text x="${x(i)}" y="${H-10}" text-anchor="middle" font-size="12" fill="var(--mute)">${narrow?i:'Yr '+i}</text>`});
+  s.innerHTML=h;
+}
+function update(){
+  const inv=+$('inv').value,cf=+$('cf').value,n=+$('yrs').value,r=+$('rate').value;
+  pts=[{cf:-inv,f:1,pv:-inv,cum:-inv}];let cum=-inv,pvIn=0,pb=null;
+  for(let t=1;t<=n;t++){const f=1/(1+r)**t,pv=cf*f,prev=cum;cum+=pv;pvIn+=pv;if(pb===null&&cum>=0)pb=t-1+(-prev)/pv;pts.push({cf,f,pv,cum})}
+  const npv=cum,ir=irr(inv,cf,n),pi=pvIn/inv;
+  $('npv').textContent=fmt(npv);$('npvk').classList.toggle('neg',npv<0);
+  $('irr').textContent=ir===null?'n/a':(ir*100).toFixed(1)+'%';
+  $('pi').textContent=pi.toFixed(2);
+  $('pb').textContent=pb===null?'Not within life':pb.toFixed(1)+' yrs';
+  $('verdict').textContent=npv>=0?`Accept: at a ${(r*100).toFixed(0)}% required return the project adds ${fmt(npv)} of value in today's dollars.`:`Reject: at a ${(r*100).toFixed(0)}% required return the project falls ${fmt(-npv).replace('$','$')} short of covering its cost.`;
+  $('rows').innerHTML=pts.map((p,t)=>`<tr><td>${t}</td><td class="num${p.cf<0?' neg':''}">${fmt(p.cf)}</td><td class="num">${p.f.toFixed(4)}</td><td class="num${p.pv<0?' neg':''}">${fmt(p.pv)}</td><td class="num${p.cum<0?' neg':''}">${fmt(p.cum)}</td></tr>`).join('');
+  draw();
+}
+['inv','cf','yrs','rate'].forEach(id=>$(id).addEventListener('change',update));
+$('reset').addEventListener('click',()=>{for(const k in defs)$(k).value=defs[k];update();});
+const ro=new ResizeObserver(draw);ro.observe($('fig'));
+update();
+}
+</script>
+</body>
+</html>
